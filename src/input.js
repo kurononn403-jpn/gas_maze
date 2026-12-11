@@ -10,7 +10,12 @@
       this.mouse = { x: 0, y: 0, down: false, clicked: false, movedAt: -1e9 };
 
       // タッチ操作
-      this.touchMode = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      // スマホかどうか：指で触る端末なら、マウスとして届いた操作もタッチとして扱う
+      // （アプリの中の表示では、指の操作がマウスの操作として届くことがある）
+      const mq = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
+      this.coarse = mq('(pointer: coarse)') || mq('(hover: none)') ||
+        ((navigator.maxTouchPoints || 0) > 0 && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
+      this.touchMode = this.coarse;
       this.stick = null; // { id, ox, oy, x, y }
       this.buttons = {}; // name → { x, y, r, id }
       this.tapped = false;
@@ -25,25 +30,62 @@
       window.addEventListener('keyup', (e) => this.down.delete(e.code));
       window.addEventListener('blur', () => { this.down.clear(); this.releaseTouches(); });
 
-      canvas.addEventListener('mousemove', (e) => {
-        this.toCanvas(e, this.mouse);
-        this.mouse.movedAt = performance.now();
-      });
-      canvas.addEventListener('mousedown', (e) => {
-        this.toCanvas(e, this.mouse);
-        this.mouse.down = true;
-        this.mouse.clicked = true;
-        const hit = this.hitButton(this.mouse, (b) => b.click);
-        if (hit) this.buttonPressed.add(hit);
-        else this.tapped = true;
-      });
-      window.addEventListener('mouseup', () => { this.mouse.down = false; });
-
       const opts = { passive: false };
-      canvas.addEventListener('touchstart', (e) => this.onTouchStart(e), opts);
-      canvas.addEventListener('touchmove', (e) => this.onTouchMove(e), opts);
-      canvas.addEventListener('touchend', (e) => this.onTouchEnd(e), opts);
-      canvas.addEventListener('touchcancel', (e) => this.onTouchEnd(e), opts);
+      if (window.PointerEvent) {
+        // Pointer Events：指・ペン・マウスをまとめて受け取る
+        canvas.addEventListener('pointerdown', (e) => {
+          if (!this.isTouchLike(e)) { this.mouseDown(e); return; }
+          e.preventDefault();
+          try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 対応していなくても続ける */ }
+          this.touchDown('p' + e.pointerId, this.toCanvas(e, {}));
+        }, opts);
+        canvas.addEventListener('pointermove', (e) => {
+          if (!this.isTouchLike(e)) { this.mouseMove(e); return; }
+          e.preventDefault();
+          this.touchMove('p' + e.pointerId, this.toCanvas(e, {}));
+        }, opts);
+        const up = (e) => {
+          if (!this.isTouchLike(e)) { this.mouse.down = false; return; }
+          this.touchUp('p' + e.pointerId);
+        };
+        canvas.addEventListener('pointerup', up);
+        canvas.addEventListener('pointercancel', up);
+        window.addEventListener('pointerup', up);
+        // ページがスクロールしたり拡大したりしないようにする
+        canvas.addEventListener('touchstart', (e) => e.preventDefault(), opts);
+        canvas.addEventListener('touchmove', (e) => e.preventDefault(), opts);
+      } else {
+        // Pointer Events がない古いブラウザ
+        canvas.addEventListener('mousemove', (e) => this.mouseMove(e));
+        canvas.addEventListener('mousedown', (e) => this.mouseDown(e));
+        window.addEventListener('mouseup', () => { this.mouse.down = false; });
+        const each = (e, fn) => {
+          e.preventDefault();
+          for (const t of e.changedTouches) fn('t' + t.identifier, this.toCanvas(t, {}));
+        };
+        canvas.addEventListener('touchstart', (e) => each(e, (id, p) => this.touchDown(id, p)), opts);
+        canvas.addEventListener('touchmove', (e) => each(e, (id, p) => this.touchMove(id, p)), opts);
+        canvas.addEventListener('touchend', (e) => each(e, (id) => this.touchUp(id)), opts);
+        canvas.addEventListener('touchcancel', (e) => each(e, (id) => this.touchUp(id)), opts);
+      }
+    }
+
+    isTouchLike(e) {
+      return e.pointerType === 'touch' || e.pointerType === 'pen' || !e.pointerType || this.coarse;
+    }
+
+    mouseMove(e) {
+      this.toCanvas(e, this.mouse);
+      this.mouse.movedAt = performance.now();
+    }
+
+    mouseDown(e) {
+      this.toCanvas(e, this.mouse);
+      this.mouse.down = true;
+      this.mouse.clicked = true;
+      const hit = this.hitButton(this.mouse, (b) => b.click);
+      if (hit) this.buttonPressed.add(hit);
+      else this.tapped = true;
     }
 
     toCanvas(e, out) {
@@ -73,50 +115,36 @@
       return null;
     }
 
-    onTouchStart(e) {
-      e.preventDefault();
+    touchDown(id, p) {
       this.touchMode = true;
-      for (const t of e.changedTouches) {
-        const p = this.toCanvas(t, {});
-        // ボタンを優先する（少し大きめに判定）
-        const hit = this.hitButton(p);
-        if (hit) {
-          this.buttons[hit].id = t.identifier;
-          this.buttonPressed.add(hit);
-          continue;
-        }
-        this.tapped = true;
-        // ボタン以外なら、画面のどこを触ってもスティックになる
-        if (!this.stick) {
-          this.stick = { id: t.identifier, ox: p.x, oy: p.y, x: p.x, y: p.y };
-        }
+      // ボタンを優先する（少し大きめに判定）
+      const hit = this.hitButton(p);
+      if (hit) {
+        this.buttons[hit].id = id;
+        this.buttonPressed.add(hit);
+        return;
+      }
+      this.tapped = true;
+      // ボタン以外なら、画面のどこを触ってもスティックになる
+      if (!this.stick) this.stick = { id, ox: p.x, oy: p.y, x: p.x, y: p.y };
+    }
+
+    touchMove(id, p) {
+      if (!this.stick || this.stick.id !== id) return;
+      this.stick.x = p.x;
+      this.stick.y = p.y;
+      // 指が大きく離れたら、スティックの中心が指を追いかける
+      const max = this.stickRadius();
+      const dx = p.x - this.stick.ox, dy = p.y - this.stick.oy, d = Math.hypot(dx, dy);
+      if (d > max * 1.6) {
+        this.stick.ox = p.x - (dx / d) * max * 1.6;
+        this.stick.oy = p.y - (dy / d) * max * 1.6;
       }
     }
 
-    onTouchMove(e) {
-      e.preventDefault();
-      for (const t of e.changedTouches) {
-        if (this.stick && t.identifier === this.stick.id) {
-          const p = this.toCanvas(t, {});
-          this.stick.x = p.x;
-          this.stick.y = p.y;
-          // 指が大きく離れたら、スティックの中心が指を追いかける
-          const max = this.stickRadius();
-          const dx = p.x - this.stick.ox, dy = p.y - this.stick.oy, d = Math.hypot(dx, dy);
-          if (d > max * 1.6) {
-            this.stick.ox = p.x - (dx / d) * max * 1.6;
-            this.stick.oy = p.y - (dy / d) * max * 1.6;
-          }
-        }
-      }
-    }
-
-    onTouchEnd(e) {
-      e.preventDefault();
-      for (const t of e.changedTouches) {
-        if (this.stick && t.identifier === this.stick.id) this.stick = null;
-        for (const b of Object.values(this.buttons)) if (b.id === t.identifier) b.id = null;
-      }
+    touchUp(id) {
+      if (this.stick && this.stick.id === id) this.stick = null;
+      for (const b of Object.values(this.buttons)) if (b.id === id) b.id = null;
     }
 
     releaseTouches() {
