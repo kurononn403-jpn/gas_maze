@@ -15,6 +15,7 @@
     floorIndex: 0,
     showGas: true,
     showWind: false,
+    lightOn: true,
     message: null, // { text, sub, time, then }
     cleared: false,
     camera: { x: 0, y: 0 },
@@ -36,6 +37,9 @@
     state.maze = maze;
     state.gas = gas;
     state.gasRenderer = new GM.GasRenderer(gas);
+    state.smoke = new GM.Smoke(gas, state.gasRenderer, GM.makeRng(floorSeed ^ 0x5eed));
+    if (!state.lantern || state.floorIndex === 0) state.lantern = new GM.Lantern();
+    state.lightLayer = state.lightLayer || new GM.LightLayer();
     state.mapImage = GM.renderMapImage(maze, gas, rng);
     state.player = new GM.Player((maze.start.x + 0.5) * C.TILE, (maze.start.y + 0.5) * C.TILE);
     state.simAcc = 0;
@@ -72,6 +76,7 @@
     // デバッグ操作
     if (input.wasPressed('KeyG')) state.showGas = !state.showGas;
     if (input.wasPressed('KeyF')) state.showWind = !state.showWind;
+    if (input.wasPressed('KeyL')) state.lightOn = !state.lightOn;
     if (input.wasPressed('KeyR')) {
       if (state.cleared) { state.cleared = false; state.floorIndex = 0; }
       state.seed = (Math.random() * 1e9) >>> 0;
@@ -90,11 +95,13 @@
     }
     if (state.cleared) return;
 
-    if (input.mouse.clicked) {
+    if (input.wasPressed('KeyC')) {
       state.gas.addPuffPx(input.mouse.x + state.camera.x, input.mouse.y + state.camera.y, 24, 1.2);
     }
 
     if (!state.exiting) state.player.update(dt, input, state.maze);
+    state.lantern.update(dt, state.player, input, state.camera);
+    state.smoke.update(dt, viewRect());
 
     // ガスは固定の間隔で更新する
     state.simAcc += dt;
@@ -129,6 +136,10 @@
     clampCamera();
   }
 
+  function viewRect() {
+    return { x: state.camera.x, y: state.camera.y, w: C.VIEW_W, h: C.VIEW_H };
+  }
+
   function goNextFloor() {
     state.floorIndex = Math.min(C.FLOORS.length - 1, state.floorIndex + 1);
     setupFloor();
@@ -137,16 +148,37 @@
   function render() {
     ctx.fillStyle = '#0a0807';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const cam = state.camera;
+    const cam = { x: Math.round(state.camera.x), y: Math.round(state.camera.y) };
+    const view = { x: cam.x, y: cam.y, w: C.VIEW_W, h: C.VIEW_H };
+    const p = state.player;
+
+    // 地形と足元のもの
     ctx.save();
-    ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
+    ctx.translate(-cam.x, -cam.y);
     ctx.drawImage(state.mapImage, 0, 0);
     GM.drawExit(ctx, state.maze, state.time);
     GM.drawSources(ctx, state.gas, state.time);
-    GM.drawPlayer(ctx, state.player);
-    if (state.showGas) state.gasRenderer.draw(ctx);
-    if (state.showWind) GM.drawWind(ctx, state.gas, { x: cam.x, y: cam.y, w: C.VIEW_W, h: C.VIEW_H });
+    GM.drawPlayer(ctx, p, state.lantern);
     ctx.restore();
+
+    // ガス（①②）
+    if (state.showGas) state.gasRenderer.draw(ctx, cam, state.time, state.lightOn ? state.lantern.params() : null);
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    // ガスの中でも自分の姿がうっすら見えるように
+    ctx.globalAlpha = 0.45;
+    GM.drawPlayer(ctx, p, state.lantern);
+    ctx.globalAlpha = 1;
+    // 煙のかたまり（③）
+    if (state.showGas) state.smoke.draw(ctx, view);
+    if (state.lightOn) state.lightLayer.drawGlow(ctx, state.lantern);
+    if (state.showWind) GM.drawWind(ctx, state.gas, view);
+    ctx.restore();
+
+    // 暗闇
+    state.lightLayer.render(ctx, cam, state.maze, state.gas, state.lantern, state.lightOn);
+
     drawHud();
     drawMessage();
   }
@@ -156,7 +188,7 @@
     const conc = state.gas.sample(p.x, p.y);
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(10, 10, 260, 96);
+    ctx.fillRect(10, 10, 260, 116);
     ctx.fillStyle = '#e8e0cc';
     ctx.font = '13px monospace';
     ctx.textAlign = 'left';
@@ -169,13 +201,19 @@
     ctx.fillStyle = '#e8e0cc';
     ctx.fillText(`洞窟の平均 ${(state.gas.averageConc() * 100).toFixed(1)}%`, 20, 70);
     ctx.fillText(`${p.running ? '走っている' : '歩いている'}  ${state.fps.toFixed(0)} fps`, 20, 90);
+    const fuel = state.lantern.fuel / C.LIGHT.fuelMax;
+    ctx.fillText(`ランタン燃料`, 20, 110);
+    ctx.fillStyle = '#333';
+    ctx.fillRect(150, 100, 110, 12);
+    ctx.fillStyle = fuel > 0.2 ? '#e0a050' : '#c0503a';
+    ctx.fillRect(150, 100, 110 * fuel, 12);
 
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.fillRect(10, C.VIEW_H - 30, C.VIEW_W - 20, 22);
     ctx.fillStyle = '#bdb4a0';
     ctx.font = '12px sans-serif';
     ctx.fillText(
-      'WASD/矢印: 移動   Shift: 走る   [開発用] クリック: ガスを出す  G: ガス表示  F: 風の表示  N: 次の階層  R: 作り直す',
+      'WASD/矢印: 移動  Shift: 走る  マウス: ランタンの向き   [開発用] C: ガスを出す  G: ガス  L: 暗闇  F: 風  N: 次の階層  R: 作り直す',
       20, C.VIEW_H - 15,
     );
     ctx.restore();

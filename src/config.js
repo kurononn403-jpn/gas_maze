@@ -43,6 +43,31 @@
       maxConc: 1.2,
     },
 
+    // 描画（M2）
+    RENDER: {
+      gasScale: 4, // ガス描画の解像度（1ピクセル = 4px）
+      flowScale: 4, // 見た目の流れの速さ（シミュレーションの風に対する倍率）
+      flowMax: 36, // 見た目の流れの上限（px/秒）
+      flowPeriod: 3, // 流れの模様を作り直す周期（秒）
+      wallHaze: 0.45, // 壁の縁にかかるもやの濃さ（隣の床に対する割合）
+      wallHazeInner: 0.55, // 壁の奥へ向かうときの減り方
+      puffRate: 45, // 煙のかたまりが自然に湧く頻度（毎秒の試行回数）
+      puffMax: 320,
+    },
+
+    LIGHT: {
+      ambient: 74, // 自分の周りの光の半径
+      coneLength: 300, // ランタンの光の長さ
+      coneHalf: 0.62, // ランタンの光の半分の角度（ラジアン）
+      darkness: 0.965, // 光の届かない場所の暗さ
+      gasAbsorb: 0.02, // ガスによる光の吸収（濃度1で1pxあたり）
+      tauMax: 2.4, // 吸収の合計がこの値を超えると光が届かない
+      fuelMax: 100,
+      fuelDrain: 100 / 300, // 毎秒（5分で切れる）
+      lowFuelScale: 0.5, // 燃料切れのときの光の大きさ
+      exitRadius: 130, // 出口から差し込む光
+    },
+
     PLAYER: {
       radius: 9,
       walkSpeed: 110, // px/秒

@@ -6,7 +6,7 @@
     constructor(canvas) {
       this.down = new Set();
       this.pressed = new Set(); // このフレームで押されたキー
-      this.mouse = { x: 0, y: 0, down: false, clicked: false };
+      this.mouse = { x: 0, y: 0, down: false, clicked: false, movedAt: -1e9 };
       const block = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'];
       window.addEventListener('keydown', (e) => {
         if (block.includes(e.code)) e.preventDefault();
@@ -20,7 +20,7 @@
         this.mouse.x = ((e.clientX - r.left) / r.width) * canvas.width;
         this.mouse.y = ((e.clientY - r.top) / r.height) * canvas.height;
       };
-      canvas.addEventListener('mousemove', toCanvas);
+      canvas.addEventListener('mousemove', (e) => { toCanvas(e); this.mouse.movedAt = performance.now(); });
       canvas.addEventListener('mousedown', (e) => { toCanvas(e); this.mouse.down = true; this.mouse.clicked = true; });
       window.addEventListener('mouseup', () => { this.mouse.down = false; });
     }

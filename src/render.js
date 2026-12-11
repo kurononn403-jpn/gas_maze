@@ -109,7 +109,7 @@
     }
   };
 
-  GM.drawPlayer = function (ctx, p) {
+  GM.drawPlayer = function (ctx, p, lantern) {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -128,6 +128,17 @@
     ctx.beginPath();
     ctx.arc(p.facing.x * p.radius * 0.55, p.facing.y * p.radius * 0.55, 2.5, 0, Math.PI * 2);
     ctx.fill();
+    // ランタン
+    if (lantern) {
+      const lx = Math.cos(lantern.aim) * (p.radius + 3), ly = Math.sin(lantern.aim) * (p.radius + 3);
+      ctx.fillStyle = lantern.fuel > 0 ? '#ffd27a' : '#a07a40';
+      ctx.strokeStyle = '#3b2f22';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
   };
 
