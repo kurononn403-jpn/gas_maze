@@ -86,8 +86,8 @@
           continue;
         }
         this.tapped = true;
-        // 画面の左側（6割）はどこを触ってもスティックになる
-        if (!this.stick && p.x < this.canvas.width * 0.6) {
+        // ボタン以外なら、画面のどこを触ってもスティックになる
+        if (!this.stick) {
           this.stick = { id: t.identifier, ox: p.x, oy: p.y, x: p.x, y: p.y };
         }
       }

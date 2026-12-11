@@ -484,10 +484,37 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (dt > 0) state.fps += (1 / dt - state.fps) * 0.05;
-    update(dt);
-    render();
+    // エラーが起きても止まらないようにし、画面の上に内容を出す
+    try {
+      update(dt);
+    } catch (e) {
+      reportError(e);
+    }
+    try {
+      render();
+    } catch (e) {
+      reportError(e);
+    }
+    if (state.error) drawError();
     input.endFrame();
     requestAnimationFrame(frame);
+  }
+
+  function reportError(e) {
+    if (!state.error) console.error(e);
+    state.error = String((e && e.message) || e);
+  }
+
+  function drawError() {
+    ctx.save();
+    ctx.fillStyle = 'rgba(120,20,10,0.85)';
+    ctx.fillRect(0, 0, C.VIEW_W, 26);
+    ctx.fillStyle = '#fff';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`エラー: ${state.error}`.slice(0, 120), 8, 13);
+    ctx.restore();
   }
 
   setupFloor();

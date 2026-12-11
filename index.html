@@ -6,7 +6,7 @@
   <title>GAS MAZE</title>
   <meta name="claude:search" content="黄色いガスが充満した迷路のような洞窟から脱出する2Dトップダウンのブラウザゲーム。息を止めてガスを突っ切り、ランタンの光で暗い洞窟を照らしながら出口を探す。呼吸ゲージ・肺の汚れ・心拍数（心電図）が表示され、肺が汚れるほど視界が狭まり揺れる。キーボードとマウス、スマホのタッチ操作に対応したサバイバル迷路探索ゲーム。">
   <style>
-    html, body { margin: 0; height: 100%; background: #050403; overflow: hidden; }
+    html, body { margin: 0; height: 100%; background: #050403; overflow: hidden; touch-action: none; overscroll-behavior: none; }
     body { display: flex; align-items: center; justify-content: center; }
     canvas {
       display: block;
@@ -23,6 +23,7 @@
 </head>
 <body>
   <canvas id="game" tabindex="0"></canvas>
+  <script src="src/compat.js"></script>
   <script src="src/config.js"></script>
   <script src="src/rng.js"></script>
   <script src="src/maze.js"></script>
