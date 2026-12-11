@@ -100,14 +100,15 @@
       const cx = (z.x + 0.5) * T, cy = (z.y + 0.5) * T;
       if (cx < view.x - 100 || cy < view.y - 100 || cx > view.x + view.w + 100 || cy > view.y + view.h + 100) continue;
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, T * 1.9);
-      const flick = 0.9 + 0.1 * Math.sin(time * 0.8);
+      // 新鮮な空気を使ったあとは光が弱まる
+      const flick = (0.9 + 0.1 * Math.sin(time * 0.8)) * (z.used ? 0.35 : 1);
       g.addColorStop(0, `rgba(200,225,240,${0.22 * flick})`);
       g.addColorStop(1, 'rgba(200,225,240,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(cx, cy, T * 1.9, 0, Math.PI * 2);
       ctx.fill();
-      for (let k = 0; k < 10; k++) {
+      for (let k = 0; k < (z.used ? 3 : 10); k++) {
         const a = k * 2.4 + time * 0.15 * (k % 2 ? 1 : -1);
         const d = (Math.sin(time * 0.3 + k) * 0.5 + 0.5) * T * 1.2;
         const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d - ((time * 6 + k * 7) % 20) + 10;

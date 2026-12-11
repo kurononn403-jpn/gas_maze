@@ -157,7 +157,7 @@
         const zx = (z.x + 0.5) * C.TILE, zy = (z.y + 0.5) * C.TILE, zr = L.safeRadius;
         if (zx < cam.x - zr || zy < cam.y - zr || zx > cam.x + C.VIEW_W + zr || zy > cam.y + C.VIEW_H + zr) continue;
         const pts = GM.castLight(maze, gas, zx, zy, -Math.PI, Math.PI, 72, () => zr);
-        this.cut(pts, zx, zy, zr, cam, 0.9, false);
+        this.cut(pts, zx, zy, zr * (z.used ? 0.75 : 1), cam, z.used ? 0.55 : 0.9, false);
       }
       this.lightPolys = [amb, wide];
       this.lightOrigin = { x: lp.x, y: lp.y };

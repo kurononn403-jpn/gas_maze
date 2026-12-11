@@ -31,6 +31,8 @@
       this.coughTime = 0; // 軽いせき込みの残り時間
       this.lastIntake = 0;
       this.oxygen = 0; // 酸素缶の残り時間
+      this.cleanseLeft = 0; // 安全地帯で、これから減る肺ゲージ
+      this.cleanseRate = 0;
       if (snapshot) Object.assign(this, snapshot);
     }
 
@@ -114,9 +116,15 @@
         }
       }
 
-      // きれいな空気の中では肺がゆっくり回復する
-      if (ctx.conc < B.cleanConc && !this.holding) {
-        this.lung = Math.max(0, this.lung - B.lungRecover * (ctx.safe ? 4 : 1) * (1 - ctx.conc / B.cleanConc) * dt);
+      // きれいな空気の中での自然な回復（設定で 0 にしている）
+      if (B.lungRecover > 0 && ctx.conc < B.cleanConc && !this.holding) {
+        this.lung = Math.max(0, this.lung - B.lungRecover * (1 - ctx.conc / B.cleanConc) * dt);
+      }
+      // 安全地帯の新鮮な空気：決まった量だけ、数秒かけて減る
+      if (this.cleanseLeft > 0) {
+        const d = Math.min(this.cleanseLeft, this.cleanseRate * dt);
+        this.cleanseLeft -= d;
+        this.lung = Math.max(0, this.lung - d);
       }
 
       // 軽いせき込み（肺が25%以上）
@@ -157,6 +165,11 @@
         events.push('faint');
       }
       return events;
+    }
+
+    cleanse(amount, seconds) {
+      this.cleanseLeft = amount;
+      this.cleanseRate = amount / seconds;
     }
 
     useOxygen(seconds) {

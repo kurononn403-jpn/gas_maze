@@ -65,7 +65,10 @@
         for (let tx = 0; tx < m.w; tx++) {
           if (!this.isSeen(tx, ty)) continue;
           if (m.isWall(tx, ty)) ctx.fillStyle = '#4a3e2e';
-          else if (m.isSafe(tx, ty)) ctx.fillStyle = '#9fc4d8';
+          else if (m.isSafe(tx, ty)) {
+            const z = m.safeZones.find((zz) => Math.hypot(zz.x - tx, zz.y - ty) <= zz.r + 0.5);
+            ctx.fillStyle = z && z.used ? '#8a9aa0' : '#9fc4d8';
+          }
           else ctx.fillStyle = '#c8b88e';
           ctx.fillRect(ox + tx * s, oy + ty * s, Math.ceil(s), Math.ceil(s));
         }
