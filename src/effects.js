@@ -6,6 +6,7 @@
     constructor() {
       this.flash = 0; // 大きく吸い込んだときの黄色い白飛び
       this.pulse = 0; // 心拍の脈動
+      this.shake = 0; // 揺れ（落盤）
       this.texts = []; // 「ゴホッ」などの吹き出し
       this.noise = GM.makeNoise(99);
       this.time = 0;
@@ -27,13 +28,16 @@
     }
 
     say(player, text, color, life) {
-      this.texts.push({ x: player.x, y: player.y - 18, text, color, age: 0, life });
+      // 出たばかりの吹き出しと重ならないように、上へずらす
+      const recent = this.texts.filter((tx) => tx.age < 0.6).length;
+      this.texts.push({ x: player.x, y: player.y - 18 - recent * 17, text, color, age: 0, life });
     }
 
     update(dt) {
       this.time += dt;
       this.flash = Math.max(0, this.flash - dt / 0.7);
       this.pulse = Math.max(0, this.pulse - dt / 0.18);
+      this.shake = Math.max(0, this.shake - dt * 1.5);
       for (const tx of this.texts) { tx.age += dt; tx.y -= dt * 18; }
       this.texts = this.texts.filter((tx) => tx.age < tx.life);
     }
@@ -47,6 +51,10 @@
       let x = e.sway * Math.sin(t * 0.9 + Math.sin(t * 0.37) * 2);
       if (body.state === 'gasp') y += Math.sin(t * 40) * 3 * (1 - body.stateTime);
       if (body.state === 'cough') x += Math.sin(t * 33) * 2;
+      if (this.shake > 0) {
+        x += (this.noise(t * 25, 5.5) - 0.5) * 14 * this.shake;
+        y += (this.noise(7.7, t * 25) - 0.5) * 14 * this.shake;
+      }
       return { x, y };
     }
 
@@ -92,7 +100,7 @@
       const inner = minDim * 0.42 * e.vision, outer = far * 0.55 * e.vision + minDim * 0.12;
       const vg = ctx.createRadialGradient(px, py, inner, px, py, outer);
       vg.addColorStop(0, 'rgba(0,0,0,0)');
-      vg.addColorStop(1, `rgba(0,0,0,${0.3 + (1 - e.vision) * 0.55})`);
+      vg.addColorStop(1, `rgba(0,0,0,${0.12 + (1 - e.vision) * 0.7})`);
       ctx.fillStyle = vg;
       ctx.fillRect(0, 0, W, H);
 

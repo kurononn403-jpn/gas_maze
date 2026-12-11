@@ -40,9 +40,19 @@
     const W = C.VIEW_W, H = C.VIEW_H, base = Math.min(W, H);
     const r = Math.max(46, base * 0.085);
     const bottom = H - hud.height - 24;
+    const slot = input.touchMode ? Math.max(52, base * 0.075) : 50, gap = 8;
+    const slots = {};
+    for (let i = 0; i < C.ITEMS.slots; i++) {
+      slots['slot' + i] = {
+        x: W - 14 - slot / 2 - (C.ITEMS.slots - 1 - i) * (slot + gap), y: 14 + slot / 2,
+        w: slot, h: slot, click: true,
+      };
+    }
     input.setButtons({
       hold: { x: W - r - 28, y: bottom - r, r },
       run: { x: W - r * 2.7 - 28, y: bottom - r * 0.55, r: r * 0.72 },
+      ...slots,
+      map: { x: 14 + 48, y: 40 + 18, w: 96, h: 36, click: true },
     });
   }
 
@@ -68,6 +78,29 @@
     state.lightLayer = state.lightLayer || new GM.LightLayer();
     state.mapImage = GM.renderMapImage(maze, gas, rng);
     state.player = new GM.Player((maze.start.x + 0.5) * C.TILE, (maze.start.y + 0.5) * C.TILE);
+    // 最初は開けている方向を向く
+    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      if (!maze.isWall(maze.start.x + dx, maze.start.y + dy)) { state.player.facing = { x: dx, y: dy }; break; }
+    }
+    state.lantern.aim = Math.atan2(state.player.facing.y, state.player.facing.x);
+    state.items = GM.placeItems(maze, fc, GM.makeRng(floorSeed ^ 0x17e5));
+    state.marks = [];
+    state.mapView = new GM.MapView(maze);
+    state.collapse = maze.collapse ? { ...maze.collapse, state: 'idle', time: 0 } : null;
+    state.rubbleRng = GM.makeRng(floorSeed ^ 0xcafe);
+    state.inSafe = false;
+    state.fullMsgTime = -10;
+    // 持ち物も階層をまたいで引き継ぐ。やり直すときは階層に入ったときの状態へ戻す
+    if (!state.inventory || state.floorIndex === 0) {
+      state.inventory = new GM.Inventory();
+      state.floorStartInventory = null;
+    }
+    if (state.retrying && state.floorStartInventory) {
+      state.inventory.slots = state.floorStartInventory.slots.map((x) => (x ? { ...x } : null));
+      state.inventory.maskOn = state.floorStartInventory.maskOn;
+    } else {
+      state.floorStartInventory = { slots: state.inventory.slots.map((x) => (x ? { ...x } : null)), maskOn: state.inventory.maskOn };
+    }
     // 体の状態は階層をまたいで引き継ぐ（息は整えた状態から始める）
     if (!state.body || state.floorIndex === 0) state.floorStartBody = null;
     else if (!state.retrying) state.floorStartBody = state.body.snapshot();
@@ -108,6 +141,7 @@
     state.floorIndex = 0;
     state.seed = (Math.random() * 1e9) >>> 0;
     state.body = null;
+    state.inventory = null;
     setupFloor();
   }
 
@@ -127,6 +161,11 @@
 
   function update(dt) {
     state.time += dt;
+    // 初めて画面に触れたらスマホ用の配置にする
+    if (input.touchMode !== state.lastTouchMode) {
+      state.lastTouchMode = input.touchMode;
+      layoutButtons();
+    }
 
     // 開発用の操作
     if (input.wasPressed('KeyG')) state.showGas = !state.showGas;
@@ -135,6 +174,9 @@
     if (input.wasPressed('KeyI')) state.showDebug = !state.showDebug;
     if (input.wasPressed('KeyR')) { restartGame(); return; }
     if (input.wasPressed('KeyN') && !state.cleared) { goNextFloor(); return; }
+    if (input.wasPressed('Tab') || input.wasPressed('KeyM') || input.pressedButton('map')) {
+      state.mapView.open = !state.mapView.open;
+    }
     if (input.wasPressed('KeyC')) {
       state.gas.addPuffPx(input.mouse.x + state.camera.x, input.mouse.y + state.camera.y, 24, 1.2);
     }
@@ -159,8 +201,40 @@
       if (state.cleared) return;
     }
 
-    const body = state.body, p = state.player;
+    const body = state.body, p = state.player, inv = state.inventory;
     const conc = state.gas.sample(p.x, p.y);
+    const tile = p.tile();
+    const inSafe = state.maze.isSafe(tile.x, tile.y);
+    if (inSafe && !state.inSafe) state.effects.say(p, '安全地帯', '#cfe6f0', 1.6);
+    state.inSafe = inSafe;
+
+    // アイテムを使う（数字キー・枠をタップ／クリック・E でチョーク）
+    if (body.state !== 'faint' && !state.exiting) {
+      for (let i = 0; i < C.ITEMS.slots; i++) {
+        if (input.wasPressed('Digit' + (i + 1)) || input.pressedButton('slot' + i)) useItem(i);
+      }
+      if (input.wasPressed('KeyE')) {
+        const ci = inv.find('chalk');
+        if (ci >= 0) useItem(ci);
+      }
+    }
+
+    // アイテムを拾う（近づくと自動で）
+    for (const it of state.items) {
+      if (it.taken || Math.hypot(it.x - p.x, it.y - p.y) > C.ITEMS.pickupRadius) continue;
+      if (inv.add(it.kind)) {
+        it.taken = true;
+        state.effects.say(p, `${GM.ITEM_DEFS[it.kind].name}を拾った`, '#f0e0b0', 1.4);
+      } else if (state.time - state.fullMsgTime > 3) {
+        state.fullMsgTime = state.time;
+        state.effects.say(p, '持ちきれない', '#bbb', 1.2);
+      }
+    }
+    const broke = inv.wearMask(dt, conc);
+    if (broke) state.effects.say(p, broke.text, broke.color, 1.6);
+    p.maskOn = inv.maskOn;
+
+    updateCollapse(dt);
 
     // 体の状態
     const events = body.update(dt, {
@@ -168,8 +242,8 @@
       holdInput: input.holdBreath(),
       running: p.running,
       danger: dangerNear(),
-      safe: false,
-      mask: 1,
+      safe: inSafe,
+      mask: inv.maskOn ? C.ITEMS.maskFilter : 1,
     });
     for (const ev of events) state.effects.onEvent(ev, body, p);
     if (events.includes('faint')) {
@@ -223,6 +297,49 @@
     clampCamera();
   }
 
+  function useItem(i) {
+    const res = state.inventory.use(i, state);
+    if (res) state.effects.say(state.player, res.text, res.color, 1.3);
+  }
+
+  // 落盤：近づくと前兆のあとに通路が崩れる
+  function updateCollapse(dt) {
+    const c = state.collapse;
+    if (!c || c.state === 'done') return;
+    const p = state.player, t = p.tile();
+    if (c.state === 'idle') {
+      if (state.time > C.COLLAPSE.minTime && Math.hypot(t.x - c.x, t.y - c.y) <= C.COLLAPSE.triggerDist) {
+        c.state = 'warn';
+        c.time = 0;
+        state.effects.shake = 0.5;
+        state.effects.say(p, 'ゴゴゴ…', '#d8c8a0', 1.5);
+      }
+    } else if (c.state === 'warn') {
+      c.time += dt;
+      state.effects.shake = Math.max(state.effects.shake, 0.35);
+      // 真下にいるときは、離れるまで待つ
+      const under = Math.abs(p.x - (c.x + 0.5) * C.TILE) < C.TILE * 0.5 + p.radius &&
+        Math.abs(p.y - (c.y + 0.5) * C.TILE) < C.TILE * 0.5 + p.radius;
+      if (c.time >= C.COLLAPSE.warnTime && !under) {
+        c.state = 'done';
+        state.maze.setWall(c.x, c.y);
+        state.gas.blockTile(c.x, c.y);
+        state.gasRenderer.buildWallDepth();
+        state.gasRenderer.buildFlow();
+        state.gasRenderer.update();
+        GM.drawRubble(state.mapImage, c.x, c.y, state.rubbleRng);
+        state.effects.shake = 1;
+        state.body.gaspBoost = Math.max(state.body.gaspBoost, 20);
+        state.effects.say({ x: (c.x + 0.5) * C.TILE, y: (c.y + 0.5) * C.TILE }, 'ドドドッ！', '#e8d0a0', 1.6);
+        for (let k = 0; k < 30; k++) {
+          state.smoke.spawn((c.x + 0.5) * C.TILE, (c.y + 0.5) * C.TILE, 0.2, {
+            vx: (Math.random() - 0.5) * 120, vy: (Math.random() - 0.5) * 120, r0: 8, grow: 14, life: 1.6,
+          });
+        }
+      }
+    }
+  }
+
   function viewRect() {
     return { x: state.camera.x, y: state.camera.y, w: C.VIEW_W, h: C.VIEW_H };
   }
@@ -255,6 +372,9 @@
     ctx.save();
     ctx.translate(-cam.x, -cam.y);
     ctx.drawImage(state.mapImage, 0, 0);
+    GM.drawMarks(ctx, state.marks);
+    GM.drawItems(ctx, state.items, view, state.time);
+    if (state.collapse && state.collapse.state === 'warn') GM.drawCollapseWarn(ctx, state.collapse, state.time);
     GM.drawExit(ctx, state.maze, state.time);
     GM.drawSources(ctx, state.gas, state.time);
     GM.drawPlayer(ctx, p, state.lantern);
@@ -278,9 +398,13 @@
     // 暗闇
     state.lightLayer.render(ctx, cam, state.maze, state.gas, state.lantern, state.lightOn);
 
-    // 吹き出し
+    if (state.lightOn) state.mapView.reveal(state.lightLayer.lightOrigin.x, state.lightLayer.lightOrigin.y, state.lightLayer.lightPolys);
+
+    // 吹き出し・暗闇の中でも見えるもの
     ctx.save();
     ctx.translate(-cam.x, -cam.y);
+    GM.drawSafeLight(ctx, state.maze, state.time, view);
+    GM.drawItemGlints(ctx, state.items, view, state.time);
     fx.drawTexts(ctx);
     ctx.restore();
     ctx.restore();
@@ -291,6 +415,10 @@
     drawFloorLabel();
     if (state.showDebug) drawDebug();
     hud.draw(ctx, W, H, body, state.lantern, state.time);
+    if (state.mapView.open) {
+      state.mapView.draw(ctx, W, H, { player: p, marks: state.marks, touch: input.touchMode }, state.time, hud.height);
+    }
+    hud.drawSlots(ctx, input, state.inventory, body, state.time);
     hud.drawTouch(ctx, input, body);
     drawMessage();
   }
@@ -305,7 +433,7 @@
     if (!input.touchMode) {
       ctx.font = '12px sans-serif';
       ctx.fillStyle = 'rgba(190,180,160,0.6)';
-      ctx.fillText('WASD: 移動  Shift: 走る  Space(長押し): 息止め  マウス: ランタン', 70, 16);
+      ctx.fillText('WASD: 移動  Shift: 走る  Space(長押し): 息止め  マウス: ランタン  1〜4: アイテム  E: 印', 70, 16);
     }
     ctx.restore();
   }
@@ -322,12 +450,12 @@
     ];
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(10, 38, 470, lines.length * 18 + 10);
+    ctx.fillRect(10, 84, 470, lines.length * 18 + 10);
     ctx.fillStyle = '#e8e0cc';
     ctx.font = '12px monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    lines.forEach((l, k) => ctx.fillText(l, 18, 44 + k * 18));
+    lines.forEach((l, k) => ctx.fillText(l, 18, 90 + k * 18));
     ctx.restore();
   }
 

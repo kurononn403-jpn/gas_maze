@@ -107,7 +107,10 @@
         const gx = (i % GW) + 0.5, gy = ((i / GW) | 0) + 0.5;
         const d = Math.hypot(gx - ex, gy - ey);
         const near = Math.max(0, 1 - d / r);
-        const rate = G.decay + G.exitDecay * near;
+        let rate = G.decay + G.exitDecay * near;
+        // 安全地帯：天井の穴からガスが抜けていく
+        const tx = Math.floor(gx / SUB), ty = Math.floor(gy / SUB);
+        if (this.maze.isSafe(tx, ty)) rate += 10;
         this.keep[i] = Math.exp(-rate * this.dt);
       }
     }
@@ -123,6 +126,7 @@
           const ds = Math.hypot(tx - m.start.x, ty - m.start.y);
           const de = Math.hypot(tx - m.exit.x, ty - m.exit.y);
           if (ds < 9 || de < 6) continue;
+          if (m.safeZones.some((z) => Math.hypot(z.x - tx, z.y - ty) < 5)) continue;
           const low = 1 - (m.height[ty * m.w + tx] + 1) / 2;
           cands.push({ tx, ty, score: rng() + low * 0.8 });
         }
@@ -135,8 +139,8 @@
         this.sources.push({
           tx: c.tx, ty: c.ty, burst,
           gx: (c.tx + 0.5) * this.SUB, gy: (c.ty + 0.5) * this.SUB,
-          timer: burst ? rng.range(G.burstPeriod[0], G.burstPeriod[1]) : 0,
-          period: rng.range(G.burstPeriod[0], G.burstPeriod[1]),
+          timer: burst ? rng.range(G.burstPeriod[0], G.burstPeriod[1]) * (floorCfg.burstScale || 1) : 0,
+          period: rng.range(G.burstPeriod[0], G.burstPeriod[1]) * (floorCfg.burstScale || 1),
           state: 'idle', // 噴出型：idle → warn → burst
           stateTime: 0,
         });
@@ -159,6 +163,7 @@
         const gx = i % GW, gy = (i / GW) | 0;
         const n = noise.fbm(gx / 22, gy / 22, 3);
         let v = floorCfg.base * (0.3 + 1.6 * n) / this.wgt[i];
+        if (m.isSafe((gx / SUB) | 0, (gy / SUB) | 0)) v = 0;
         const d = Math.hypot(gx - sx, gy - sy);
         if (d < safe * 2) {
           const t = Math.max(0, d - safe) / safe;
@@ -166,6 +171,23 @@
         }
         this.c[i] = Math.min(G.maxConc, v);
       }
+    }
+
+    // タイルを壁にする（落盤）。そこにあったガスは周りへ押し出す
+    blockTile(tx, ty) {
+      const SUB = this.SUB, GW = this.GW;
+      let pushed = 0;
+      for (let y = 0; y < SUB; y++)
+        for (let x = 0; x < SUB; x++) {
+          const i = (ty * SUB + y) * GW + tx * SUB + x;
+          pushed += this.c[i];
+          this.c[i] = 0;
+          this.open[i] = 0;
+        }
+      this.windX.fill(0);
+      this.windY.fill(0);
+      this.buildWind();
+      this.emit((tx + 0.5) * SUB, (ty + 0.5) * SUB, SUB * 1.8, pushed / (SUB * SUB * 2));
     }
 
     // 指定位置（セル座標）の周りにガスを加える

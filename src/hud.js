@@ -185,6 +185,77 @@
       ctx.stroke();
     }
 
+    // 持ち物の枠（右上）と地図ボタン
+    drawSlots(ctx, input, inv, body, t) {
+      ctx.save();
+      for (let i = 0; i < inv.slots.length; i++) {
+        const b = input.buttons['slot' + i];
+        if (!b) continue;
+        const s = inv.slots[i];
+        const x = b.x - b.w / 2, y = b.y - b.h / 2;
+        const equipped = s && s.kind === 'mask' && inv.maskOn;
+        ctx.fillStyle = b.id !== null ? 'rgba(255,255,255,0.18)' : 'rgba(10,8,6,0.65)';
+        ctx.fillRect(x, y, b.w, b.h);
+        ctx.strokeStyle = equipped ? '#cfe0a0' : 'rgba(220,200,160,0.35)';
+        ctx.lineWidth = equipped ? 2.5 : 1.5;
+        ctx.strokeRect(x + 0.5, y + 0.5, b.w - 1, b.h - 1);
+        if (!input.touchMode) {
+          ctx.fillStyle = 'rgba(220,210,190,0.55)';
+          ctx.font = `11px ${FONT}`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(String(i + 1), x + 4, y + 3);
+        }
+        if (!s) continue;
+        ctx.save();
+        ctx.translate(b.x, b.y - 3);
+        GM.drawItemIcon(ctx, s.kind, b.h * 0.55);
+        ctx.restore();
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.font = `bold 12px ${FONT}`;
+        ctx.fillStyle = '#efe6d0';
+        if (s.count > 1 || s.kind === 'chalk') ctx.fillText(`×${s.count}`, x + b.w - 4, y + b.h - 2);
+        if (s.kind === 'mask') {
+          ctx.fillStyle = '#211c16';
+          ctx.fillRect(x + 5, y + b.h - 7, b.w - 10, 4);
+          ctx.fillStyle = s.dur > 25 ? '#a8c878' : '#e07050';
+          ctx.fillRect(x + 5, y + b.h - 7, (b.w - 10) * (s.dur / 100), 4);
+          if (equipped) {
+            ctx.fillStyle = '#cfe0a0';
+            ctx.font = `10px ${FONT}`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText('装備', x + (input.touchMode ? 4 : 14), y + 3);
+          }
+        }
+      }
+      // 酸素缶の残り時間
+      if (body.oxygen > 0) {
+        const b0 = input.buttons.slot0;
+        ctx.fillStyle = '#bfe2ff';
+        ctx.font = `bold 13px ${FONT}`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`酸素 ${body.oxygen.toFixed(1)}秒`, input.buttons['slot' + (inv.slots.length - 1)].x + b0.w / 2, b0.y + b0.h / 2 + 6);
+      }
+      // 地図ボタン
+      const mb = input.buttons.map;
+      if (mb) {
+        ctx.fillStyle = mb.id !== null ? 'rgba(255,255,255,0.18)' : 'rgba(10,8,6,0.65)';
+        ctx.fillRect(mb.x - mb.w / 2, mb.y - mb.h / 2, mb.w, mb.h);
+        ctx.strokeStyle = 'rgba(220,200,160,0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(mb.x - mb.w / 2 + 0.5, mb.y - mb.h / 2 + 0.5, mb.w - 1, mb.h - 1);
+        ctx.fillStyle = '#e8dcb8';
+        ctx.font = `bold 13px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(input.touchMode ? '地図' : '地図 (Tab)', mb.x, mb.y);
+      }
+      ctx.restore();
+    }
+
     // スマホ用：スティックとボタン
     drawTouch(ctx, input, body) {
       if (!input.touchMode) return;
@@ -208,6 +279,7 @@
       }
       const labels = { hold: '息止め', run: '走る' };
       for (const [name, b] of Object.entries(input.buttons)) {
+        if (!labels[name]) continue;
         const on = b.id !== null;
         const disabled = name === 'hold' && body.state !== 'normal' && body.state !== 'faint';
         ctx.fillStyle = on ? 'rgba(190,226,255,0.35)' : 'rgba(255,255,255,0.1)';

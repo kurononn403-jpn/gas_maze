@@ -104,7 +104,70 @@
     // 念のため、たどり着けない床は壁に戻す
     for (let i = 0; i < grid.length; i++) if (grid[i] === FLOOR && dStart[i] < 0) grid[i] = WALL;
 
-    const distToExit = bfs(w, h, grid, exit.x, exit.y);
+    let distToExit = bfs(w, h, grid, exit.x, exit.y);
+
+    // 7. 安全地帯：スタートから出口までの道のりの途中に、小さな丸い部屋を掘る
+    const safeZones = [];
+    const safeMask = new Uint8Array(w * h);
+    const wantSafe = floorCfg.safe || 0;
+    for (let k = 0; k < wantSafe; k++) {
+      const target = exit.d * ((k + 1) / (wantSafe + 1));
+      let best = null;
+      for (let i = 0; i < grid.length; i++) {
+        if (grid[i] === WALL) continue;
+        const x = i % w, y = (i / w) | 0;
+        if (x < 3 || y < 3 || x > w - 4 || y > h - 4) continue;
+        if (dStart[i] < 8 || distToExit[i] < 8) continue;
+        if (safeZones.some((z) => Math.hypot(z.x - x, z.y - y) < 10)) continue;
+        // 道のりの割合が目標に近く、最短の道筋から外れすぎない場所
+        const score = Math.abs(dStart[i] - target) + (dStart[i] + distToExit[i] - exit.d) * 0.35 + rng() * 4;
+        if (!best || score < best.score) best = { x, y, score };
+      }
+      if (!best) continue;
+      const r = 1.7;
+      for (let y = Math.floor(best.y - r); y <= Math.ceil(best.y + r); y++)
+        for (let x = Math.floor(best.x - r); x <= Math.ceil(best.x + r); x++) {
+          if (!inner(x, y)) continue;
+          const d = Math.hypot(x - best.x, y - best.y);
+          if (d <= r) { set(x, y, FLOOR); safeMask[y * w + x] = 1; }
+        }
+      safeZones.push({ x: best.x, y: best.y, r });
+    }
+    distToExit = bfs(w, h, grid, exit.x, exit.y);
+    const dStart2 = bfs(w, h, grid, start.x, start.y);
+
+    // 8. 落盤の場所：最短の道筋の途中で、塞いでも出口へたどり着ける通路
+    let collapse = null;
+    {
+      const path = [];
+      let cx = start.x, cy = start.y;
+      while (distToExit[cy * w + cx] > 0) {
+        let next = null;
+        for (const [dx, dy] of DIRS4) {
+          const j = (cy + dy) * w + cx + dx;
+          if (grid[j] === FLOOR && distToExit[j] === distToExit[cy * w + cx] - 1) { next = [cx + dx, cy + dy]; break; }
+        }
+        if (!next) break;
+        [cx, cy] = next;
+        path.push(next);
+      }
+      const cands = path.slice(Math.floor(path.length * 0.3), Math.floor(path.length * 0.75));
+      for (let tries = 0; tries < 24 && cands.length; tries++) {
+        const [x, y] = cands.splice((rng() * cands.length) | 0, 1)[0];
+        if (safeZones.some((z) => Math.hypot(z.x - x, z.y - y) < 4)) continue;
+        // 通路（両側が壁）であること
+        const horiz = at(x - 1, y) === WALL && at(x + 1, y) === WALL;
+        const vert = at(x, y - 1) === WALL && at(x, y + 1) === WALL;
+        if (!horiz && !vert) continue;
+        grid[y * w + x] = WALL;
+        const test = bfs(w, h, grid, start.x, start.y);
+        grid[y * w + x] = FLOOR;
+        if (test[exit.y * w + exit.x] > 0) {
+          collapse = { x, y, detour: test[exit.y * w + exit.x] - exit.d };
+          break;
+        }
+      }
+    }
 
     // 6. 高さ（-1〜1）：低地にガスが溜まる
     const height = new Float32Array(w * h);
@@ -113,10 +176,18 @@
         height[y * w + x] = noise.fbm(x / 9 + 100, y / 9 + 100, 3) * 2 - 1;
 
     return {
-      w, h, grid, height, distToExit,
+      w, h, grid, height, distToExit, safeZones, safeMask, collapse,
+      distFromStart: dStart2,
       start: { x: start.x, y: start.y },
       exit: { x: exit.x, y: exit.y },
       pathLength: exit.d,
+      isSafe(tx, ty) {
+        if (tx < 0 || ty < 0 || tx >= w || ty >= h) return false;
+        return safeMask[ty * w + tx] === 1;
+      },
+      setWall(tx, ty) {
+        grid[ty * w + tx] = WALL;
+      },
       isWall(tx, ty) {
         if (tx < 0 || ty < 0 || tx >= w || ty >= h) return true;
         return grid[ty * w + tx] === WALL;

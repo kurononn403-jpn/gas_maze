@@ -142,7 +142,7 @@
         return d >= 1 ? lp.ambient * 0.6 : lp.length * Math.sqrt(1 - d * d);
       };
       const wide = GM.castLight(maze, gas, lp.x, lp.y, lp.aim - lp.half * 1.35, lp.aim + lp.half * 1.35, 80, (a) => coneLen(a, 1.35));
-      this.cut(wide, lp.x, lp.y, lp.length, cam, 0.45, true);
+      this.cut(wide, lp.x, lp.y, lp.length, cam, 0.6, true);
       const cone = GM.castLight(maze, gas, lp.x, lp.y, lp.aim - lp.half, lp.aim + lp.half, 80, (a) => coneLen(a, 1));
       this.cut(cone, lp.x, lp.y, lp.length, cam, 0.9, true);
 
@@ -152,7 +152,15 @@
         const pts = GM.castLight(maze, gas, ex, ey, -Math.PI, Math.PI, 90, () => er);
         this.cut(pts, ex, ey, er, cam, 0.85, false);
       }
-      this.lightPolys = { amb, cone };
+      // 安全地帯の天井から差し込む光
+      for (const z of maze.safeZones) {
+        const zx = (z.x + 0.5) * C.TILE, zy = (z.y + 0.5) * C.TILE, zr = L.safeRadius;
+        if (zx < cam.x - zr || zy < cam.y - zr || zx > cam.x + C.VIEW_W + zr || zy > cam.y + C.VIEW_H + zr) continue;
+        const pts = GM.castLight(maze, gas, zx, zy, -Math.PI, Math.PI, 72, () => zr);
+        this.cut(pts, zx, zy, zr, cam, 0.9, false);
+      }
+      this.lightPolys = [amb, wide];
+      this.lightOrigin = { x: lp.x, y: lp.y };
 
       ctx.save();
       ctx.imageSmoothingEnabled = true;

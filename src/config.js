@@ -11,11 +11,12 @@
 
     // 階層ごとの設定（最初の階層が最も深い）
     FLOORS: [
-      { w: 41, h: 31, sources: 5, bursts: 0, base: 0.3 },
-      { w: 47, h: 35, sources: 6, bursts: 1, base: 0.35 },
-      { w: 55, h: 39, sources: 7, bursts: 2, base: 0.4 },
-      { w: 63, h: 45, sources: 8, bursts: 3, base: 0.45 },
-      { w: 71, h: 51, sources: 9, bursts: 4, base: 0.5 },
+      // safe: 安全地帯の数、items: アイテムの数、burstScale: 噴出の周期の倍率（小さいほど頻繁）
+      { w: 41, h: 31, sources: 5, bursts: 0, base: 0.3, safe: 2, items: 7, burstScale: 1 },
+      { w: 47, h: 35, sources: 6, bursts: 1, base: 0.35, safe: 2, items: 8, burstScale: 1 },
+      { w: 55, h: 39, sources: 7, bursts: 2, base: 0.4, safe: 2, items: 9, burstScale: 0.9 },
+      { w: 63, h: 45, sources: 8, bursts: 3, base: 0.45, safe: 1, items: 10, burstScale: 0.8 },
+      { w: 71, h: 51, sources: 9, bursts: 4, base: 0.5, safe: 1, items: 11, burstScale: 0.7 },
     ],
 
     MAZE: {
@@ -56,16 +57,40 @@
     },
 
     LIGHT: {
-      ambient: 74, // 自分の周りの光の半径
-      coneLength: 300, // ランタンの光の長さ
-      coneHalf: 0.62, // ランタンの光の半分の角度（ラジアン）
-      darkness: 0.965, // 光の届かない場所の暗さ
+      ambient: 135, // 自分の周りの光の半径
+      coneLength: 440, // ランタンの光の長さ
+      coneHalf: 0.74, // ランタンの光の半分の角度（ラジアン）
+      darkness: 0.94, // 光の届かない場所の暗さ
       gasAbsorb: 0.02, // ガスによる光の吸収（濃度1で1pxあたり）
       tauMax: 2.4, // 吸収の合計がこの値を超えると光が届かない
       fuelMax: 100,
       fuelDrain: 100 / 300, // 毎秒（5分で切れる）
       lowFuelScale: 0.5, // 燃料切れのときの光の大きさ
       exitRadius: 130, // 出口から差し込む光
+      safeRadius: 95, // 安全地帯の天井から差し込む光
+    },
+
+    // アイテム（M4）
+    ITEMS: {
+      slots: 4,
+      maxStack: 3,
+      chalkPerPickup: 8, // チョーク1本で書ける回数
+      chalkMax: 24,
+      pickupRadius: 20,
+      weights: { fuel: 0.2, oxygen: 0.22, salts: 0.18, mask: 0.14, chalk: 0.26 },
+      maskFilter: 0.4, // マスクを着けているときの吸い込み倍率（-60%）
+      maskWear: 3.0, // ガスの中でのマスクの消耗（濃度1で毎秒）
+      oxygenTime: 8, // 酸素缶：息が減らず、ガスを吸わない時間（秒）
+      saltsLung: 20, // 気付け薬：肺ゲージが減る量
+      saltsHr: 25, // 気付け薬：心拍が落ち着く量
+      fuelAmount: 60, // ランタン燃料：回復量
+    },
+
+    // 落盤（M4）
+    COLLAPSE: {
+      triggerDist: 4, // 近づくと崩れ始める距離（タイル）
+      minTime: 15, // 階層に入ってからこの秒数までは起きない
+      warnTime: 1.6, // 前兆（揺れ）の長さ
     },
 
     // 体の状態（M3）

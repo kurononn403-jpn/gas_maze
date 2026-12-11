@@ -14,6 +14,7 @@
       this.stick = null; // { id, ox, oy, x, y }
       this.buttons = {}; // name → { x, y, r, id }
       this.tapped = false;
+      this.buttonPressed = new Set(); // このフレームで押されたボタン
 
       const block = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'];
       window.addEventListener('keydown', (e) => {
@@ -32,7 +33,9 @@
         this.toCanvas(e, this.mouse);
         this.mouse.down = true;
         this.mouse.clicked = true;
-        this.tapped = true;
+        const hit = this.hitButton(this.mouse, (b) => b.click);
+        if (hit) this.buttonPressed.add(hit);
+        else this.tapped = true;
       });
       window.addEventListener('mouseup', () => { this.mouse.down = false; });
 
@@ -58,18 +61,31 @@
       }
     }
 
+    // 位置にあるボタンの名前（丸いボタンは r、四角いボタンは w/h）
+    hitButton(p, filter) {
+      for (const [name, b] of Object.entries(this.buttons)) {
+        if (b.hidden || b.id !== null || (filter && !filter(b))) continue;
+        const inside = b.w
+          ? p.x >= b.x - b.w / 2 && p.x <= b.x + b.w / 2 && p.y >= b.y - b.h / 2 && p.y <= b.y + b.h / 2
+          : Math.hypot(p.x - b.x, p.y - b.y) <= b.r * 1.25;
+        if (inside) return name;
+      }
+      return null;
+    }
+
     onTouchStart(e) {
       e.preventDefault();
       this.touchMode = true;
-      this.tapped = true;
       for (const t of e.changedTouches) {
         const p = this.toCanvas(t, {});
         // ボタンを優先する（少し大きめに判定）
-        let hit = null;
-        for (const [name, b] of Object.entries(this.buttons)) {
-          if (b.id === null && Math.hypot(p.x - b.x, p.y - b.y) <= b.r * 1.25) { hit = name; break; }
+        const hit = this.hitButton(p);
+        if (hit) {
+          this.buttons[hit].id = t.identifier;
+          this.buttonPressed.add(hit);
+          continue;
         }
-        if (hit) { this.buttons[hit].id = t.identifier; continue; }
+        this.tapped = true;
         // 画面の左側（6割）はどこを触ってもスティックになる
         if (!this.stick && p.x < this.canvas.width * 0.6) {
           this.stick = { id: t.identifier, ox: p.x, oy: p.y, x: p.x, y: p.y };
@@ -115,6 +131,7 @@
     isDown(...codes) { return codes.some((c) => this.down.has(c)); }
     wasPressed(code) { return this.pressed.has(code); }
     button(name) { return !!(this.buttons[name] && this.buttons[name].id !== null); }
+    pressedButton(name) { return this.buttonPressed.has(name); }
 
     holdBreath() { return this.isDown('Space') || this.button('hold'); }
     running() { return this.isDown('ShiftLeft', 'ShiftRight') || this.button('run'); }
@@ -143,6 +160,7 @@
       this.pressed.clear();
       this.mouse.clicked = false;
       this.tapped = false;
+      this.buttonPressed.clear();
     }
   };
 })();

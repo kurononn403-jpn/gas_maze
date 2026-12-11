@@ -30,6 +30,7 @@
       this.coughTimer = 8;
       this.coughTime = 0; // 軽いせき込みの残り時間
       this.lastIntake = 0;
+      this.oxygen = 0; // 酸素缶の残り時間
       if (snapshot) Object.assign(this, snapshot);
     }
 
@@ -61,6 +62,7 @@
       this.stateTime += dt;
       this.sinceBeat += dt;
       if (this.state === 'faint') return events;
+      this.oxygen = Math.max(0, this.oxygen - dt);
 
       // ---- 状態の切り替え ----
       if (this.state === 'gasp' && this.stateTime >= B.gaspTime) {
@@ -78,7 +80,7 @@
       const hrFactor = 1 + Math.max(0, this.hr - 90) * B.holdHrFactor;
 
       if (this.holding) {
-        this.breath -= B.holdDrain * hrFactor * dt;
+        if (this.oxygen <= 0) this.breath -= B.holdDrain * hrFactor * dt;
         if (this.breath <= 0) {
           // 息が尽きた：大きく吸い込む
           this.breath = 0;
@@ -157,8 +159,15 @@
       return events;
     }
 
+    useOxygen(seconds) {
+      this.oxygen = seconds;
+      this.breath = 100;
+      if (this.state === 'cough') { this.state = 'normal'; this.stateTime = 0; }
+    }
+
     inhale(ctx, size) {
       const B = GM.CONFIG.BODY;
+      if (this.oxygen > 0) { this.lastIntake = 0; return; } // 酸素缶から吸っている
       const c = Math.max(0, ctx.conc - B.harmlessConc);
       const amount = c * B.intake * size * (ctx.mask || 1);
       this.lung = Math.min(100, this.lung + amount);
