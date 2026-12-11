@@ -2,19 +2,22 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>GAS MAZE</title>
-  <meta name="claude:search" content="黄色いガスが充満した迷路のような洞窟から脱出する2Dトップダウンのブラウザゲーム。キーボードで移動して、広がっていくガスを避けながら出口を探す。暗い洞窟の地形と、黄色く濁ったガスの濃淡で描かれている。迷路探索・サバイバル系のゲームの試作版。">
+  <meta name="claude:search" content="黄色いガスが充満した迷路のような洞窟から脱出する2Dトップダウンのブラウザゲーム。息を止めてガスを突っ切り、ランタンの光で暗い洞窟を照らしながら出口を探す。呼吸ゲージ・肺の汚れ・心拍数（心電図）が表示され、肺が汚れるほど視界が狭まり揺れる。キーボードとマウス、スマホのタッチ操作に対応したサバイバル迷路探索ゲーム。">
   <style>
     html, body { margin: 0; height: 100%; background: #050403; overflow: hidden; }
     body { display: flex; align-items: center; justify-content: center; }
     canvas {
       display: block;
-      max-width: 100vw;
-      max-height: 100vh;
-      aspect-ratio: 3 / 2;
-      width: min(100vw, 150vh);
-      image-rendering: auto;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
     }
   </style>
 </head>
@@ -26,9 +29,12 @@
   <script src="src/gas.js"></script>
   <script src="src/input.js"></script>
   <script src="src/player.js"></script>
+  <script src="src/body.js"></script>
   <script src="src/gasRenderer.js"></script>
   <script src="src/smoke.js"></script>
   <script src="src/light.js"></script>
+  <script src="src/effects.js"></script>
+  <script src="src/hud.js"></script>
   <script src="src/render.js"></script>
   <script src="src/main.js"></script>
 </body>

@@ -17,11 +17,17 @@
       this.speedScale = 1;
     }
 
-    update(dt, input, maze) {
+    // mods: { frozen: 動けない, drift: 入力の方向のずれ（ラジアン） }
+    update(dt, input, maze, mods) {
       const P = GM.CONFIG.PLAYER;
-      const dir = input.moveVector();
+      const m = mods || {};
+      let dir = m.frozen ? { x: 0, y: 0 } : input.moveVector();
+      if (m.drift) {
+        const c = Math.cos(m.drift), s = Math.sin(m.drift);
+        dir = { x: dir.x * c - dir.y * s, y: dir.x * s + dir.y * c };
+      }
       const moving = dir.x !== 0 || dir.y !== 0;
-      this.running = moving && input.isDown('ShiftLeft', 'ShiftRight');
+      this.running = moving && input.running();
       const maxSpeed = (this.running ? P.runSpeed : P.walkSpeed) * this.speedScale;
       const tx = dir.x * maxSpeed, ty = dir.y * maxSpeed;
 
@@ -31,7 +37,10 @@
       const len = Math.hypot(dx, dy), step = rate * dt;
       if (len <= step) { this.vx = tx; this.vy = ty; }
       else { this.vx += (dx / len) * step; this.vy += (dy / len) * step; }
-      if (moving) this.facing = dir;
+      if (moving) {
+        const l = Math.hypot(dir.x, dir.y);
+        this.facing = { x: dir.x / l, y: dir.y / l };
+      }
 
       // 速いときは分割して動かし、壁をすり抜けないようにする
       const dist = Math.hypot(this.vx, this.vy) * dt;

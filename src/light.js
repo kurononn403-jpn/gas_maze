@@ -117,6 +117,11 @@
 
     render(ctx, cam, maze, gas, lantern, enabled) {
       const C = GM.CONFIG, L = C.LIGHT;
+      const lw = Math.ceil(C.VIEW_W * this.res), lh = Math.ceil(C.VIEW_H * this.res);
+      if (this.canvas.width !== lw || this.canvas.height !== lh) {
+        this.canvas.width = lw;
+        this.canvas.height = lh;
+      }
       const lc = this.ctx;
       lc.globalCompositeOperation = 'source-over';
       lc.clearRect(0, 0, this.canvas.width, this.canvas.height);

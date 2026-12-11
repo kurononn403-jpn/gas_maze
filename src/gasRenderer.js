@@ -12,14 +12,10 @@
     constructor(gas) {
       const C = GM.CONFIG, R = C.RENDER;
       this.gas = gas;
-      this.scale = R.gasScale;
-      this.RW = Math.ceil(C.VIEW_W / this.scale) + 2;
-      this.RH = Math.ceil(C.VIEW_H / this.scale) + 2;
+      this.scale = GM.gasQualityScale || R.gasScale;
       this.canvas = document.createElement('canvas');
-      this.canvas.width = this.RW;
-      this.canvas.height = this.RH;
       this.ctx = this.canvas.getContext('2d');
-      this.image = this.ctx.createImageData(this.RW, this.RH);
+      this.resize();
       this.noise = GM.makeNoise(4242);
 
       const N = gas.GW * gas.GH;
@@ -27,6 +23,29 @@
       this.buildWallDepth();
       this.buildFlow();
       this.update();
+    }
+
+    // 画面の大きさに合わせて描画用の画像を作り直す
+    resize() {
+      const C = GM.CONFIG;
+      this.RW = Math.ceil(C.VIEW_W / this.scale) + 2;
+      this.RH = Math.ceil(C.VIEW_H / this.scale) + 2;
+      this.canvas.width = this.RW;
+      this.canvas.height = this.RH;
+      this.image = this.ctx.createImageData(this.RW, this.RH);
+    }
+
+    // 描画が重い端末では解像度を下げる（4px → 6px → 8px）
+    adaptQuality(ms) {
+      this.avgMs = this.avgMs === undefined ? ms : this.avgMs * 0.95 + ms * 0.05;
+      this.frames = (this.frames || 0) + 1;
+      if (this.frames > 90 && this.avgMs > 8 && this.scale < 8) {
+        this.scale = this.scale === 4 ? 6 : 8;
+        GM.gasQualityScale = this.scale; // 次の階層でも引き継ぐ
+        this.frames = 0;
+        this.avgMs = undefined;
+        this.resize();
+      }
     }
 
     // 壁セルが床から何セル離れているか（1 = 床に接している、2 = その奥、3 = それより奥）
@@ -102,6 +121,8 @@
     // 画面に描く。cam は左上のワールド座標、light はランタン（ガスが光を受けて明るくなる）
     draw(ctx, cam, t, light) {
       const R = GM.CONFIG.RENDER, g = this.gas;
+      const startTime = performance.now();
+      if (this.RW !== Math.ceil(GM.CONFIG.VIEW_W / this.scale) + 2 || this.RH !== Math.ceil(GM.CONFIG.VIEW_H / this.scale) + 2) this.resize();
       const s = this.scale, RW = this.RW, RH = this.RH;
       const ox = Math.floor(cam.x / s) * s, oy = Math.floor(cam.y / s) * s;
       const data = this.image.data, haze = this.haze, GW = g.GW, GH = g.GH, cp = g.cellPx;
@@ -180,6 +201,7 @@
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(this.canvas, ox - cam.x, oy - cam.y, RW * s, RH * s);
       ctx.restore();
+      this.adaptQuality(performance.now() - startTime);
     }
   };
 })();
